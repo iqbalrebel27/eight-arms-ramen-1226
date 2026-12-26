@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Eight Arms, One Pot - stdlib-only rasterizer illustration.
-Draws at 2x supersampling, box-downsamples to 1024x1024, writes PNG.
+Warm night ramen kitchen: one huge focused octopus chef, eight arms
+radiating to eight different jobs. 2x supersampling -> 1024x1024 PNG.
 No text or numerals anywhere in the image.
 """
 import math, os, struct, zlib
@@ -8,37 +9,43 @@ import math, os, struct, zlib
 SS = 2
 W = H = 1024
 
-# ---------- palette ----------
-INK      = (74, 38, 44)
-WALL_T   = (255, 226, 178)
-WALL_B   = (255, 196, 138)
-CREAM    = (255, 246, 224)
-CORAL    = (255, 122, 102)
-CORAL_D  = (232, 84, 76)
-CORAL_L  = (255, 168, 140)
-SUCKER   = (255, 214, 196)
-TEAL     = (24, 128, 128)
-TEAL_D   = (16, 96, 104)
-TEAL_L   = (72, 176, 168)
-RED      = (214, 48, 56)
-RED_D    = (168, 32, 44)
-WOOD     = (166, 104, 58)
-WOOD_D   = (122, 72, 38)
-WOOD_L   = (204, 146, 86)
-NOODLE   = (255, 206, 84)
-NOODLE_D = (240, 168, 52)
-BROTH    = (248, 156, 64)
-GREEN    = (84, 184, 92)
-GREEN_D  = (44, 140, 72)
-GOLD     = (255, 196, 64)
+# ---------- palette (limited, warm) ----------
+INK      = (58, 30, 36)
+BG_T     = (52, 34, 54)      # deep plum-brown night wall
+BG_B     = (110, 56, 44)     # warm brown low
+GLOW     = (255, 176, 92)
+CREAM    = (255, 244, 214)
+CORAL    = (255, 116, 96)
+CORAL_D  = (224, 72, 70)
+CORAL_L  = (255, 164, 132)
+CORAL_XL = (255, 196, 160)
+SUCKER   = (255, 220, 200)
+TEAL     = (26, 122, 122)
+TEAL_D   = (16, 82, 92)
+TEAL_L   = (76, 178, 166)
+RED      = (216, 52, 58)
+RED_D    = (160, 34, 48)
+WOOD     = (150, 92, 50)
+WOOD_D   = (104, 60, 32)
+WOOD_L   = (196, 138, 82)
+NOODLE   = (255, 210, 92)
+NOODLE_D = (238, 168, 54)
+BROTH    = (250, 158, 62)
+GREEN    = (92, 196, 96)
+GREEN_D  = (46, 144, 74)
+GOLD     = (255, 198, 70)
 WHITE    = (255, 252, 244)
-STEAM    = (255, 248, 232)
-PINK     = (255, 150, 150)
-GREY     = (104, 116, 128)
-GREY_D   = (66, 76, 90)
+PINK     = (255, 152, 148)
+GREY     = (116, 126, 140)
+GREY_D   = (70, 80, 96)
 ORANGE   = (255, 140, 48)
-YOLK     = (255, 164, 32)
-BLUE     = (120, 200, 240)
+YOLK     = (255, 166, 34)
+BLUE     = (140, 214, 248)
+SHADOW   = (74, 40, 34)
+
+
+def lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
 class Canvas:
@@ -145,327 +152,351 @@ def pline(pts, w, c): cv.polyline([(S(x), S(y)) for x, y in pts], S(w), c)
 def arc(cx, cy, rx, ry, a0, a1, w, c): cv.arc(S(cx), S(cy), S(rx), S(ry), a0, a1, S(w), c)
 
 
-def steam(cx, cy, scale=1.0, c=STEAM):
-    """Two spiral-ish steam curls."""
-    for dx, ph in ((-26, 0.0), (24, 1.4)):
+def steam(cx, cy, scale=1.0):
+    """Thick white steam curls - high contrast on the dark wall."""
+    for dx, ph in ((-30, 0.0), (28, 1.6)):
         pts = []
-        for i in range(25):
-            t = i / 24
-            x = cx + dx * scale + 16 * scale * math.sin(ph + t * 5.2)
-            y = cy - t * 92 * scale
+        for i in range(27):
+            t = i / 26
+            x = cx + dx * scale + 20 * scale * math.sin(ph + t * 5.4)
+            y = cy - t * 118 * scale
             pts.append((x, y))
-        pline(pts, 11 * scale, c)
+        pline(pts, 16 * scale, (255, 226, 196))
+        pline(pts, 10 * scale, WHITE)
 
 
-def bowl(cx, cy, r, body=RED, body_d=RED_D, with_noodles=True, steam_on=True):
-    """Ramen bowl: cy is rim centre. Returns rim y."""
-    # body: lower-half ellipse polygon (no background overpaint)
-    for rr, cc, dy in ((r + 4, INK, 4), (r, body, 0)):
-        pts = [(cx + rr * math.cos(math.pi * i / 24),
-                cy + dy + rr * 0.78 * math.sin(math.pi * i / 24)) for i in range(25)]
+def bowl(cx, cy, r, body=RED, body_d=RED_D, steam_on=True):
+    """Ramen bowl, cy = rim centre. Shadow, glossy body, loaded top."""
+    ell(cx, cy + r * 0.86, r * 0.92, r * 0.20, SHADOW)
+    for rr, cc, dy in ((r + 5, INK, 5), (r, body, 0)):
+        pts = [(cx + rr * math.cos(math.pi * i / 28),
+                cy + dy + rr * 0.82 * math.sin(math.pi * i / 28)) for i in range(29)]
         poly(pts, cc)
-    # side highlight
-    arc(cx, cy + 2, r * 0.82, r * 0.62, math.pi * 0.62, math.pi * 0.92, 8, body_d)
-    # foot
-    rect(cx - r * 0.38, cy + r * 0.72, r * 0.76, 12, body_d)
-    # rim + broth
-    ell(cx, cy, r + 4, r * 0.30, INK)
-    ell(cx, cy, r, r * 0.27, CREAM)
-    ell(cx, cy, r * 0.88, r * 0.21, BROTH)
-    if with_noodles:
-        for i in range(7):
-            x = cx - r * 0.62 + i * r * 0.20
-            arc(x, cy - 2, r * 0.13, r * 0.10, math.pi, 2 * math.pi, 7, NOODLE)
-        # narutomaki swirl + scallions
-        circ(cx + r * 0.45, cy - 3, r * 0.16, WHITE)
-        arc(cx + r * 0.45, cy - 3, r * 0.09, r * 0.09, 0, 4.6, 5, PINK)
-        for gx, gy in ((-0.4, -0.05), (-0.15, 0.06), (0.1, -0.08), (0.62, 0.05)):
-            circ(cx + gx * r, cy + gy * r, 6, GREEN)
-            circ(cx + gx * r, cy + gy * r, 3, GREEN_D)
+    arc(cx, cy + 4, r * 0.84, r * 0.66, math.pi * 0.55, math.pi * 0.95, 10, body_d)
+    arc(cx, cy + 2, r * 0.80, r * 0.60, math.pi * 0.08, math.pi * 0.30, 8,
+        lerp(body, WHITE, 0.45))                       # gloss sweep
+    rect(cx - r * 0.36, cy + r * 0.76, r * 0.72, 13, body_d)
+    ell(cx, cy, r + 5, r * 0.32, INK)
+    ell(cx, cy, r, r * 0.29, CREAM)
+    ell(cx, cy, r * 0.89, r * 0.22, BROTH)
+    for i in range(7):                                  # noodle swirls
+        x = cx - r * 0.60 + i * r * 0.20
+        arc(x, cy - 2, r * 0.13, r * 0.10, math.pi, 2 * math.pi, 8, NOODLE)
+    circ(cx + r * 0.44, cy - 4, r * 0.17, INK)          # narutomaki
+    circ(cx + r * 0.44, cy - 4, r * 0.15, WHITE)
+    arc(cx + r * 0.44, cy - 4, r * 0.09, r * 0.09, 0, 4.8, 6, PINK)
+    ell(cx - r * 0.48, cy - 2, r * 0.20, r * 0.12, GREEN_D)   # greens mound
+    ell(cx - r * 0.48, cy - 6, r * 0.16, r * 0.09, GREEN)
+    for gx, gy in ((-0.18, -0.08), (0.08, 0.04), (0.66, 0.06)):
+        circ(cx + gx * r, cy + gy * r, 7, GREEN)
+        circ(cx + gx * r, cy + gy * r, 3.5, GREEN_D)
     if steam_on:
-        steam(cx, cy - r * 0.35, scale=r / 95.0)
-    return cy
+        steam(cx, cy - r * 0.42, scale=r / 125.0)
 
 
-def arm(p0, p1, p2, p3, r0=36, r1=19):
-    """One octopus arm: dark outline, coral body, sucker dots, hand tip."""
+def arm(p0, p1, p2, p3, r0=40, r1=21):
+    """One octopus arm: outline, shaded coral, highlight, suckers, hand."""
     pts = cv.bezier_pts(tuple(S(v) for v in p0), tuple(S(v) for v in p1),
-                        tuple(S(v) for v in p2), tuple(S(v) for v in p3), steps=44)
-    cv.tapered(pts, S(r0), S(r1), CORAL, outline=INK, ow=S(6))
-    # highlight stripe
-    hi = [(x - S(9), y - S(11)) for x, y in pts[4:-4]]
-    cv.tapered(hi, S(r0 * 0.34), S(r1 * 0.34), CORAL_L)
-    # suckers along underside
-    for i in range(8, len(pts) - 3, 6):
+                        tuple(S(v) for v in p2), tuple(S(v) for v in p3), steps=46)
+    cv.tapered(pts, S(r0), S(r1), CORAL_D, outline=INK, ow=S(6))
+    cv.tapered([(x, y - S(5)) for x, y in pts], S(r0 * 0.88), S(r1 * 0.88), CORAL)
+    hi = [(x - S(8), y - S(r0 * 0.38)) for x, y in pts[4:-4]]
+    cv.tapered(hi, S(r0 * 0.30), S(r1 * 0.30), CORAL_L)
+    for i in range(9, len(pts) - 3, 6):
         x, y = pts[i]
         r = (r0 + (r1 - r0) * i / (len(pts) - 1))
-        cv.circle(x + S(6), y + S(r * 0.45), S(7.5), SUCKER)
-        cv.circle(x + S(6), y + S(r * 0.45), S(3.5), CORAL_D)
-    # hand
+        cv.circle(x + S(7), y + S(r * 0.48), S(8), SUCKER)
+        cv.circle(x + S(7), y + S(r * 0.48), S(3.6), CORAL_D)
     hx, hy = p3
-    circ(hx, hy, r1 + 5, INK)
+    circ(hx, hy, r1 + 6, INK)
     circ(hx, hy, r1, CORAL)
-    circ(hx - 6, hy - 7, r1 * 0.42, CORAL_L)
+    circ(hx - 7, hy - 8, r1 * 0.44, CORAL_L)
 
 
-# ================= background =================
+def hand(hx, hy, r=22):
+    circ(hx, hy, r + 6, INK)
+    circ(hx, hy, r, CORAL)
+    circ(hx - 7, hy - 8, r * 0.44, CORAL_L)
+
+
+# ================= background: warm night kitchen =================
 for y in range(H):
-    t = y / H
-    c = tuple(int(WALL_T[i] + (WALL_B[i] - WALL_T[i]) * t) for i in range(3))
-    rect(0, y, W, 1, c)
+    rect(0, y, W, 1, lerp(BG_T, BG_B, y / H))
+# big soft amber glow behind the chef (stepped ellipses = smooth falloff)
+for i in range(90, 0, -1):
+    t = i / 90
+    ell(480, 452, 140 + 460 * t, 130 + 420 * t,
+        lerp((255, 205, 132), (96, 52, 48), t ** 1.4))
+# string of warm bulbs under the noren
+for i in range(13):
+    bx = 44 + i * 78
+    by = 122 + 26 * math.sin(math.pi * (i % 4) / 3)
+    circ(bx, by, 15, lerp(GLOW, BG_B, 0.45))
+    circ(bx, by, 8, GOLD)
+    circ(bx - 2, by - 3, 3, CREAM)
 
-# noren curtain panels across the top (no text, white disc motif)
+# noren curtain across the top
 for i in range(5):
     x = i * 208 + 4
-    rect(x, 0, 196, 104, TEAL_D)
-    rect(x, 92, 196, 12, TEAL)
-    circ(x + 98, 50, 27, CREAM)
-    circ(x + 98, 50, 17, TEAL_D)
-    circ(x + 98, 50, 8, CREAM)
-rect(0, 104, W, 8, WOOD_D)
+    rect(x, 0, 196, 88, TEAL_D)
+    rect(x, 76, 196, 12, TEAL)
+    circ(x + 98, 42, 24, CREAM)
+    circ(x + 98, 42, 14, TEAL_D)
+    circ(x + 98, 42, 7, CREAM)
+rect(0, 88, W, 9, WOOD_D)
 
-# warm halo panel behind octopus (drawn before lamps/shelf so they stay visible)
-ell(430, 470, 330, 320, (255, 232, 188))
-ell(430, 470, 300, 292, (255, 238, 204))
+# glowing red paper lanterns, top corners
+for lx in (932,):
+    for i in range(40, 0, -1):
+        t = i / 40
+        ell(lx, 196, 34 + 88 * t, 30 + 78 * t, lerp((255, 178, 96), (120, 70, 52), t ** 1.3))
+    line(lx, 92, lx, 138, 6, INK)
+    ell(lx, 198, 52, 62, INK)
+    ell(lx, 198, 47, 57, RED)
+    ell(lx - 14, 190, 26, 48, lerp(RED, ORANGE, 0.55))
+    for k in (-30, -15, 0, 15, 30):
+        arc(lx, 198, 47 - abs(k) * 0.55, 57, math.pi * 0.5 + k / 90,
+            math.pi * 1.5 - k / 90, 4, RED_D)
+    rect(lx - 20, 132, 40, 12, GOLD)
+    rect(lx - 20, 252, 40, 12, GOLD)
+    line(lx, 264, lx, 300, 6, RED_D)
 
-# hanging lamps with warm glow
-for lx in (190, 512, 834):
-    ell(lx, 238, 150, 118, (255, 214, 150))
-    ell(lx, 232, 104, 82, (255, 226, 168))
-    line(lx, 108, lx, 168, 7, INK)
-    poly([(lx - 58, 216), (lx + 58, 216), (lx + 26, 164), (lx - 26, 164)], INK)
-    poly([(lx - 52, 212), (lx + 52, 212), (lx + 23, 168), (lx - 23, 168)], ORANGE)
-    circ(lx, 224, 21, (255, 240, 190))
-    circ(lx, 224, 13, GOLD)
+# ================= counter =================
+rect(0, 812, W, 212, WOOD_D)
+rect(0, 788, W, 36, WOOD_L)
+rect(0, 788, W, 9, lerp(WOOD_L, CREAM, 0.45))
+rect(0, 818, W, 8, WOOD_D)
+for i in range(4):
+    rect(0, 862 + i * 44, W, 5, lerp(WOOD_D, INK, 0.4))
+for x in (170, 512, 854):
+    rect(x, 830, 6, 194, lerp(WOOD_D, INK, 0.4))
+# warm light pool on the counter top
+ell(512, 806, 470, 20, lerp(WOOD_L, GLOW, 0.35))
 
-# back shelf right with stacked bowls
-rect(742, 332, 262, 14, WOOD_D)
-rect(742, 332, 262, 6, WOOD_L)
-for bx, bc in ((792, TEAL), (872, RED), (952, TEAL_L)):
-    ell(bx, 322, 34, 13, INK); ell(bx, 320, 32, 12, bc); ell(bx, 316, 26, 8, CREAM)
-for bx, bc in ((812, RED), (922, TEAL)):
-    ell(bx, 292, 30, 12, INK); ell(bx, 290, 28, 11, bc); ell(bx, 286, 22, 7, CREAM)
+# ================= eight arms (origins hidden behind head) =================
+arm((330, 330), (180, 270), (140, 210), (196, 196))          # 1 towel, top-left
+arm((300, 500), (140, 500), (96, 430), (132, 392))           # 2 sprinkle, left
+arm((340, 640), (230, 660), (210, 590), (262, 566))          # 3 stir pot, low-left
+arm((600, 320), (668, 190), (706, 168), (716, 206))          # 4 noodle pull, top
+arm((640, 360), (800, 250), (868, 262), (862, 318))          # 5 egg, top-right
+arm((680, 520), (840, 520), (912, 470), (908, 420))          # 6 ladle, right
+arm((660, 640), (800, 720), (876, 700), (892, 648))          # 7 serve bowl, low-right
+# (arm 8 bell is drawn in front of the skirt, with its prop below)
 
-# hanging pans left wall
-for px, py, pr in ((80, 392, 38),):
-    line(px, py - pr - 34, px, py - pr + 4, 8, GREY_D)
-    circ(px, py, pr + 4, INK); circ(px, py, pr, GREY); circ(px, py, pr * 0.66, GREY_D)
-    circ(px - pr * 0.3, py - pr * 0.3, pr * 0.2, (190, 200, 210))
-
-# ================= arms behind head =================
-# ARM 1 (towel, top-left): from head left up to forehead towel
-arm((300, 330), (170, 300), (190, 180), (322, 224))
-# ARM 2 (sprinkle, left): out left, hand above the pot (clear of the face)
-arm((285, 530), (118, 545), (112, 428), (188, 462))
-# ARM 3 (egg, top-right): long arch right holding egg halves
-arm((560, 320), (665, 182), (738, 185), (762, 254))
-# ARM 4 (noodle pull, top-centre): short arm above headband to chopsticks
-arm((545, 315), (605, 192), (652, 205), (652, 262))
-
-# ================= octopus head =================
-# mantle / head
-ell(430, 470, 218, 226, INK)
-ell(430, 462, 210, 218, CORAL)
-ell(368, 392, 108, 128, CORAL_L)          # soft highlight mass
-ell(430, 462, 196, 204, CORAL)            # re-cover, leaving rim light top-left
-# rounded lower body (no straight-sided block)
-ell(430, 612, 196, 104, INK)
-ell(430, 606, 188, 98, CORAL)
-# skirt bumps at base
-for bx in (300, 372, 448, 524):
-    circ(bx, 668, 44, INK)
-for bx in (300, 372, 448, 524):
-    circ(bx, 662, 38, CORAL)
+# ================= octopus head (huge, dominant) =================
+HX, HY = 480, 452
+ell(HX, HY + 6, 268, 262, INK)
+# shaded dome: dark base, then lighter masses toward top-left light
+ell(HX, HY, 260, 254, CORAL_D)
+ell(HX - 22, HY - 26, 240, 230, CORAL)
+ell(HX - 84, HY - 108, 120, 96, lerp(CORAL, CORAL_L, 0.55))
+ell(HX - 44, HY - 40, 204, 192, CORAL)
+ell(HX - 104, HY - 132, 58, 44, lerp(CORAL_L, CORAL_XL, 0.5))
+# skirt bumps merging into the counter line
+for bx in (300, 392, 484, 576, 656):
+    circ(bx, 700, 56, INK)
+for bx in (300, 392, 484, 576, 656):
+    circ(bx, 692, 50, CORAL)
+    circ(bx - 14, 676, 20, CORAL_L)
+# golden rim light down the right side (from lantern / pot)
+arc(HX, HY, 256, 250, -0.55, 0.95, 13, lerp(CORAL, GOLD, 0.65))
 # spots
-for sx, sy, sr in ((300, 560, 15), (548, 548, 18), (566, 612, 12), (288, 618, 11)):
+for sx, sy, sr in ((292, 560, 17), (668, 540, 19), (690, 620, 13), (278, 632, 12)):
     circ(sx, sy, sr, CORAL_D)
 
-# headband (hachimaki): white band + red disc + knot tails
-poly([(250, 354), (610, 354), (590, 292), (270, 292)], INK)
-poly([(258, 348), (602, 348), (586, 298), (274, 298)], WHITE)
-pline([(266, 334), (594, 334)], 6, (238, 226, 206))
-circ(430, 322, 27, RED)
-circ(430, 322, 27, RED)
-arc(430, 322, 27, 27, 0, 2 * math.pi, 5, RED_D)
-# knot on right (tails omitted: they read as shards behind the noodles)
-circ(618, 320, 23, INK); circ(618, 320, 18, WHITE)
-circ(618, 320, 8, RED)
+# headband: curved band hugging the dome + red disc + knot at right end
+band_top = []
+band_bot = []
+for i in range(25):
+    t = i / 24
+    x = 252 + 456 * t
+    y = 330 - 66 * (math.sin(math.pi * t) ** 0.85)
+    band_top.append((x, y))
+    band_bot.append((x, y + 64))
+band_bot.reverse()
+poly([(x, y + 7) for x, y in band_top + band_bot], INK)
+poly(band_top + band_bot, WHITE)
+pline([(x, y + 48) for x, y in band_top[2:-2]], 7, (240, 226, 204))
+circ(HX, 296, 35, INK); circ(HX, 296, 31, RED)
+circ(HX - 10, 286, 10, lerp(RED, WHITE, 0.4))
+circ(252, 362, 17, INK); circ(252, 362, 13, WHITE)
 
-# towel in ARM 1 hand, draped near forehead, hand gripping its corner
-poly([(188, 142), (326, 122), (344, 214), (272, 262), (214, 240)], INK)
-poly([(196, 148), (320, 130), (336, 208), (272, 248), (220, 230)], WHITE)
-pline([(206, 172), (328, 152)], 10, TEAL_L)
-pline([(214, 200), (334, 180)], 10, TEAL_L)
-pline([(262, 140), (276, 222)], 6, (232, 224, 208))   # fold
-circ(322, 224, 24, INK); circ(322, 224, 19, CORAL)   # hand at towel corner
-
-# face: focused squinting eyes looking right-down at the work
-for ex in (356, 500):
-    ell(ex, 448, 46, 40, INK)
-    ell(ex, 446, 41, 35, WHITE)
-    circ(ex + 16, 456, 19, INK)
-    circ(ex + 22, 448, 7, WHITE)
-    # upper lid line (squint)
-    arc(ex, 442, 44, 34, math.pi * 1.08, math.pi * 1.92, 10, INK)
-# determined brows angled down toward centre
-line(310, 398, 398, 420, 17, INK)
-line(552, 398, 464, 420, 17, INK)
-# open cheerful grin (lower-half shape, not a shocked O)
-for rr, cc, dy in ((58, INK, 4), (52, (122, 40, 48), 0)):
-    pts = [(430 + rr * math.cos(math.pi * i / 24),
-            536 + dy + rr * 0.72 * math.sin(math.pi * i / 24)) for i in range(25)]
+# face: focused squint, eyes locked right on the noodle pull
+for ex in (392, 566):
+    ell(ex, 478, 58, 52, INK)
+    ell(ex, 476, 52, 46, WHITE)
+    circ(ex + 22, 488, 25, INK)
+    circ(ex + 31, 478, 9, WHITE)
+    circ(ex + 12, 498, 5, WHITE)
+    arc(ex, 470, 56, 44, math.pi * 1.06, math.pi * 1.94, 13, INK)   # lid
+line(322, 412, 448, 440, 21, INK)      # determined brows
+line(640, 412, 514, 440, 21, INK)
+# open grin with one fang
+for rr, cc, dy in ((66, INK, 5), (60, (120, 38, 48), 0)):
+    pts = [(HX + rr * math.cos(math.pi * i / 26),
+            584 + dy + rr * 0.74 * math.sin(math.pi * i / 26)) for i in range(27)]
     poly(pts, cc)
-ell(430, 562, 30, 15, (240, 110, 120))     # tongue
-pline([(378, 536), (482, 536)], 7, INK)
-# cheeks
-ell(310, 522, 34, 20, PINK)
-ell(552, 522, 34, 20, PINK)
-# flying sweat drops (outside the silhouette, big enough to read)
-for sx, sy, ang in ((118, 246, -0.7), (674, 448, 0.9)):
-    dx, dy = math.sin(ang) * 34, -math.cos(ang) * 34
-    poly([(sx + dx, sy + dy), (sx - 18, sy + 14), (sx + 18, sy + 14)], INK)
-    circ(sx, sy + 10, 18, INK)
-    poly([(sx + dx * 0.88, sy + dy * 0.88), (sx - 13, sy + 11), (sx + 13, sy + 11)], BLUE)
-    circ(sx, sy + 10, 13.5, BLUE)
-    circ(sx - 5, sy + 4, 5, WHITE)
+ell(HX, 616, 34, 16, (242, 112, 122))
+poly([(HX - 44, 584), (HX - 24, 584), (HX - 34, 610)], WHITE)   # fang
+pline([(HX - 60, 584), (HX + 60, 584)], 8, INK)
+ell(322, 566, 40, 23, PINK)
+ell(640, 566, 40, 23, PINK)
+# flying sweat drops + motion arcs (humour / effort)
+for sx, sy, ang in ((196, 330, -0.8), (238, 452, -1.1)):
+    dx, dy = math.sin(ang) * 40, -math.cos(ang) * 40
+    poly([(sx + dx, sy + dy), (sx - 21, sy + 16), (sx + 21, sy + 16)], INK)
+    circ(sx, sy + 12, 21, INK)
+    poly([(sx + dx * 0.88, sy + dy * 0.88), (sx - 15, sy + 13), (sx + 15, sy + 13)], BLUE)
+    circ(sx, sy + 12, 16, BLUE)
+    circ(sx - 6, sy + 5, 6, WHITE)
 
-# ================= arms in front =================
-# ARM 5 (stir pot, bottom-left)
-arm((300, 620), (170, 640), (150, 580), (222, 566))
-# ARM 6 (ladle pour, right)
-arm((596, 540), (752, 552), (812, 492), (824, 436))
-# ARM 7 (serve bowl, right-lower)
-arm((580, 630), (740, 706), (832, 676), (884, 632))
-# ARM 8 (ring bell, bottom-right, low curve up to the bell button)
-arm((520, 690), (690, 742), (862, 732), (944, 682))
+# ================= props at the eight hands =================
+# --- 1 towel: slanted draped cloth, hand gripping it, wavy hem ---
+tw_top = [(92 + i * 14, 156 - i * 4 + 6 * math.sin(i * 0.8)) for i in range(10)]
+tw_bot = [(218 - i * 14, 272 - (9 - i) * 3 + 16 * math.sin(i * 1.15 + 0.6)) for i in range(10)]
+poly([(x, y + 7) for x, y in tw_top + tw_bot], INK)
+poly(tw_top + tw_bot, WHITE)
+poly([(92, 156), (118, 150), (114, 254), (94, 246)], (242, 236, 222))  # fold shade
+for off in (88, 114):
+    pline([(96 + i * 14, 156 - i * 4 + off + 6 * math.sin(i * 0.8)) for i in range(10)], 10, TEAL_L)
+pline([(178, 132), (182, 248)], 6, (234, 224, 206))
+hand(196, 196)
 
-# ================= props =================
-# --- big pot on burner, left (ARM 5 stirs, ARM 2 sprinkles above) ---
-steam(164, 556, scale=1.05)
-rect(120, 742, 196, 20, GREY_D)                       # burner stand
-for fx in (150, 196, 242, 282):
-    poly([(fx, 742), (fx + 14, 716), (fx + 28, 742)], ORANGE)
-    poly([(fx + 7, 742), (fx + 14, 726), (fx + 21, 742)], GOLD)
-poly([(104, 596), (328, 596), (306, 742), (126, 742)], INK)
-poly([(112, 602), (320, 602), (300, 736), (132, 736)], TEAL_D)
-poly([(112, 602), (176, 602), (168, 736), (132, 736)], TEAL)
-ell(216, 600, 112, 30, INK)
-ell(216, 598, 106, 27, GREY)
-ell(216, 598, 94, 22, BROTH)
-for i in range(6):
-    arc(150 + i * 26, 596, 15, 8, math.pi, 2 * math.pi, 6, NOODLE)
-circ(104, 650, 17, INK); circ(104, 650, 12, GREY_D)    # handles
-circ(328, 650, 17, INK); circ(328, 650, 12, GREY_D)
-# stirring spoon from ARM 5 hand into pot
-line(222, 566, 268, 646, 15, INK)
-line(222, 566, 268, 646, 9, WOOD_L)
-ell(274, 656, 22, 15, INK); ell(274, 654, 18, 12, WOOD)
-circ(222, 566, 24, INK); circ(222, 566, 19, CORAL)
-# scallions falling from ARM 2 hand into the pot
-for gx, gy in ((186, 498), (162, 524), (208, 530), (146, 552), (188, 560), (228, 556), (168, 578)):
-    circ(gx, gy, 9, GREEN_D); circ(gx, gy, 6, GREEN); circ(gx, gy, 2.5, CREAM)
-circ(188, 462, 24, INK); circ(188, 462, 19, CORAL)
-for gx, gy in ((176, 452), (198, 448), (188, 472)):
-    circ(gx, gy, 8, GREEN)
+# --- 3 big pot on burner, low-left (arm 3 stirs, arm 2 sprinkles) ---
+ell(206, 800, 120, 15, SHADOW)
+rect(116, 764, 196, 22, GREY_D)
+for fx in (140, 188, 236, 280):
+    poly([(fx, 764), (fx + 16, 732), (fx + 32, 764)], ORANGE)
+    poly([(fx + 8, 764), (fx + 16, 744), (fx + 24, 764)], GOLD)
+poly([(84, 612), (336, 612), (310, 768), (110, 768)], INK)
+poly([(94, 620), (326, 620), (302, 760), (118, 760)], TEAL_D)
+poly([(94, 620), (168, 620), (156, 760), (118, 760)], TEAL)
+arc(210, 640, 104, 96, math.pi * 0.15, math.pi * 0.5, 9, TEAL_L)
+ell(210, 614, 130, 36, INK)
+ell(210, 612, 124, 33, GREY)
+ell(210, 612, 110, 27, BROTH)
+for i in range(7):
+    arc(132 + i * 27, 610, 17, 9, math.pi, 2 * math.pi, 7, NOODLE)
+circ(86, 676, 19, INK); circ(86, 676, 13, GREY_D)
+circ(334, 676, 19, INK); circ(334, 676, 13, GREY_D)
+steam(210, 572, scale=1.15)
+# stirring spoon from hand 3 into the pot
+line(262, 566, 292, 652, 17, INK)
+line(262, 566, 292, 652, 10, WOOD_L)
+ell(298, 664, 25, 17, INK); ell(298, 662, 20, 13, WOOD)
+hand(262, 566)
+# --- 2 scallions raining from hand 2 into the pot ---
+for gx, gy in ((140, 440), (118, 478), (162, 486), (132, 522), (176, 530),
+               (150, 562), (196, 566), (172, 592)):
+    circ(gx, gy, 11, GREEN_D); circ(gx, gy, 7.5, GREEN); circ(gx, gy, 3, CREAM)
+hand(132, 392)
+for gx, gy in ((118, 380), (142, 374), (132, 398)):
+    circ(gx, gy, 9, GREEN)
 
-# --- egg halves in ARM 3 hand ---
-for ex, ey, tilt in ((722, 222, -14), (796, 232, 14)):
-    ell(ex, ey, 40, 48, INK)
-    ell(ex, ey, 35, 43, WHITE)
-    circ(ex, ey + 6, 21, INK); circ(ex, ey + 6, 18, YOLK)
-    circ(ex - 6, ey - 2, 6, (255, 214, 120))
-circ(762, 262, 25, INK); circ(762, 262, 20, CORAL)
+# --- 5 egg halves: flat cut side up, yolk low - reads as egg, not eyes ---
+for ex, ey in ((812, 300), (900, 316)):
+    pts = [(ex + 46 * math.cos(math.pi * i / 20), ey + 52 * math.sin(math.pi * i / 20))
+           for i in range(21)]
+    poly([(x, y + 6) for x, y in pts], INK)
+    poly(pts, WHITE)
+    ell(ex, ey + 2, 46, 13, INK)
+    ell(ex, ey, 42, 11, CREAM)
+    circ(ex, ey + 24, 21, INK); circ(ex, ey + 24, 18, YOLK)
+    circ(ex - 6, ey + 17, 6, (255, 216, 126))
+hand(856, 356)
 
-# --- counter (front) ---
-rect(0, 756, W, 268, WOOD)
-for i in range(6):
-    rect(0, 800 + i * 40, W, 5, WOOD_D)
-for x in (128, 384, 640, 896):
-    rect(x, 772, 6, 252, WOOD_D)
-rect(0, 736, W, 34, WOOD_L)
-rect(0, 736, W, 8, (228, 178, 116))
-rect(0, 762, W, 8, WOOD_D)
+# --- counter bowls (centre + noodle-pull target) ---
+bowl(428, 796, 92, body=TEAL, body_d=TEAL_D)
+bowl(712, 802, 102, body=RED, body_d=RED_D)
 
-# --- three bowls on the counter ---
-bowl(452, 716, 84, body=TEAL, body_d=TEAL_D)
-bowl(648, 722, 92, body=RED, body_d=RED_D)
-bowl(838, 716, 80, body=TEAL, body_d=TEAL_D)
+# --- 4 noodle pull: chopsticks high, thick strands down to the red bowl ---
+for i in range(10):
+    x_top = 682 + i * 8.5
+    x_bot = 652 + i * 13.5
+    pts = [(x_top + (x_bot - x_top) * t + 9 * math.sin(t * 6.5 + i * 1.3),
+            268 + t * 512) for t in [j / 22 for j in range(23)]]
+    pline(pts, 10, NOODLE_D if i % 2 else NOODLE)
+for x1, y1, x2, y2 in ((676, 420, 772, 540), (766, 430, 668, 560), (680, 620, 758, 700)):
+    line(x1, y1, x2, y2, 8, NOODLE_D)
+line(716, 206, 668, 282, 15, INK); line(716, 206, 668, 282, 9, WOOD_D)
+line(734, 220, 706, 290, 15, INK); line(734, 220, 706, 290, 9, WOOD)
+hand(716, 206)
+steam(712, 742, scale=0.8)
 
-# --- noodle pull: chopsticks in ARM 4 hand, noodles down to middle bowl ---
-for i in range(9):
-    x_top = 608 + i * 9.5
-    x_bot = 596 + i * 13
-    pts = [(x_top + (x_bot - x_top) * t + 8 * math.sin(t * 6 + i), 330 + t * 372)
-           for t in [j / 20 for j in range(21)]]
-    pline(pts, 8, NOODLE_D if i % 2 else NOODLE)
-for x1, y1, x2, y2 in ((612, 420, 688, 520), (688, 430, 606, 540), (620, 580, 684, 660)):
-    line(x1, y1, x2, y2, 7, NOODLE_D)   # crossing strands so the pull reads as noodles
-line(652, 262, 598, 340, 13, INK); line(652, 262, 598, 340, 8, WOOD_D)
-line(668, 276, 644, 346, 13, INK); line(668, 276, 644, 346, 8, WOOD)
-circ(652, 262, 25, INK); circ(652, 262, 20, CORAL)
+# --- 7 served bowl in hand, low-right ---
+hand(892, 656)
+bowl(892, 600, 80, body=RED, body_d=RED_D, steam_on=False)
+steam(892, 556, scale=0.55)
 
-# --- ladle in ARM 6 hand pouring into right counter bowl ---
-line(824, 436, 792, 528, 15, INK); line(824, 436, 792, 528, 9, WOOD_L)
-ell(786, 544, 42, 31, INK); ell(786, 540, 37, 27, GREY); ell(782, 534, 30, 19, BROTH)
-# wavy broth stream down to the right counter bowl, clear of the served bowl
-stream = [(798 + 7 * math.sin(t * 9), 566 + t * 128) for t in [j / 16 for j in range(17)]]
-pline(stream, 14, BROTH)
-pline(stream, 6, (255, 196, 110))
-for dx, dy in ((-16, 618), (18, 648), (-12, 682)):
-    circ(812 + dx, dy, 7, BROTH)
-circ(824, 436, 25, INK); circ(824, 436, 20, CORAL)
+# --- 6 ladle: long handle, small deep cup, broth stream to served bowl ---
+line(908, 420, 884, 506, 16, INK); line(908, 420, 884, 506, 9, WOOD_L)
+pts = [(884 + 40 * math.cos(math.pi * i / 20), 512 + 34 * math.sin(math.pi * i / 20))
+       for i in range(21)]
+poly([(x, y + 5) for x, y in pts], INK)
+poly(pts, GREY)
+ell(884, 512, 40, 13, INK); ell(884, 510, 36, 11, GREY_D); ell(884, 509, 30, 8, BROTH)
+stream = [(896 + 6 * math.sin(t * 9), 540 + t * 44) for t in [j / 12 for j in range(13)]]
+pline(stream, 13, BROTH)
+pline(stream, 5, (255, 200, 116))
+hand(908, 420)
 
-# --- served bowl in ARM 7 hand (hand under the bowl) ---
-circ(884, 640, 25, INK); circ(884, 640, 20, CORAL)
-bowl(884, 578, 74, body=RED, body_d=RED_D)
+# --- 8 counter bell, arm in front of the skirt, hand on the button ---
+arm((600, 680), (692, 798), (622, 820), (574, 748), r0=34, r1=19)
+arc(574, 812, 70, 56, math.pi * 1.08, math.pi * 1.42, 10, GOLD)
+arc(574, 812, 70, 56, math.pi * 1.58, math.pi * 1.92, 10, GOLD)
+ell(574, 826, 56, 16, INK); ell(574, 824, 52, 14, GOLD)
+poly([(528, 824), (620, 824), (602, 772), (546, 772)], INK)
+poly([(536, 822), (612, 822), (598, 778), (550, 778)], GOLD)
+ell(562, 800, 14, 18, (255, 230, 146))
+circ(574, 768, 15, INK); circ(574, 768, 12, RED)
+hand(574, 748, r=20)
 
-# --- counter bell under ARM 8 hand ---
-arc(944, 722, 58, 46, math.pi * 1.1, math.pi * 1.48, 9, ORANGE)
-arc(944, 722, 58, 46, math.pi * 1.52, math.pi * 1.9, 9, ORANGE)
-ell(944, 748, 46, 14, INK); ell(944, 746, 42, 12, GOLD)
-poly([(908, 746), (980, 746), (966, 706), (922, 706)], INK)
-poly([(914, 744), (974, 744), (962, 710), (926, 710)], GOLD)
-ell(938, 724, 12, 16, (255, 226, 140))
-circ(944, 702, 13, INK); circ(944, 702, 10, RED)
-circ(944, 680, 24, INK); circ(944, 680, 19, CORAL)   # hand pressing the button
+# wooden plaque with a bowl glyph on the counter front (no text)
+rect(412, 884, 200, 104, INK)
+rect(420, 892, 184, 88, WOOD)
+rect(420, 892, 184, 10, WOOD_L)
+bowl(512, 928, 56, body=RED, body_d=RED_D, steam_on=False)
 
-# ================= customers (bottom corners, in front of counter) =================
-# cat, bottom-left, amazed
-poly([(74, 952), (92, 872), (140, 928)], INK)
-poly([(196, 952), (178, 872), (130, 928)], INK)
-poly([(86, 940), (98, 892), (128, 928)], (244, 160, 84))
-poly([(184, 940), (172, 892), (142, 928)], (244, 160, 84))
-poly([(96, 924), (104, 898), (120, 922)], PINK)
-poly([(174, 924), (166, 898), (150, 922)], PINK)
-ell(135, 972, 82, 66, INK)
-ell(135, 968, 76, 61, (244, 160, 84))
-for sx in (104, 135, 166):                      # forehead stripes
-    line(sx, 916, sx, 940, 9, (206, 116, 52))
-for ex in (104, 166):                           # wide amazed eyes looking up
-    circ(ex, 962, 17, INK); circ(ex, 962, 14, WHITE)
-    circ(ex + 3, 954, 8, INK); circ(ex + 6, 950, 3, WHITE)
-ell(135, 1000, 13, 11, INK); ell(135, 998, 10, 8, (122, 40, 48))  # o mouth
-poly([(126, 982), (144, 982), (135, 992)], PINK)                 # nose
-for wy, sgn in ((986, -1), (1000, -1), (986, 1), (1000, 1)):      # whiskers
-    line(135 + sgn * 34, wy, 135 + sgn * 78, wy - 6, 5, INK)
-ell(74, 1010, 26, 18, INK); ell(74, 1006, 21, 14, (244, 160, 84))   # paws
-ell(196, 1010, 26, 18, INK); ell(196, 1006, 21, 14, (244, 160, 84))
+# ================= customers peeking over the counter =================
+# cat, bottom-left
+poly([(66, 958), (84, 868), (140, 932)], INK)
+poly([(212, 958), (194, 868), (138, 932)], INK)
+poly([(80, 944), (92, 892), (128, 932)], (246, 164, 86))
+poly([(198, 944), (186, 892), (150, 932)], (246, 164, 86))
+poly([(92, 926), (100, 898), (118, 924)], PINK)
+poly([(186, 926), (178, 898), (160, 924)], PINK)
+ell(139, 966, 88, 72, INK)
+ell(139, 962, 82, 67, (246, 164, 86))
+for sx in (106, 139, 172):
+    line(sx, 904, sx, 930, 10, (208, 118, 54))
+for ex in (106, 172):
+    circ(ex, 954, 18, INK); circ(ex, 954, 15, WHITE)
+    circ(ex + 4, 946, 9, INK); circ(ex + 7, 942, 3.5, WHITE)
+ell(139, 992, 14, 12, INK); ell(139, 990, 11, 9, (120, 38, 48))
+poly([(129, 974), (149, 974), (139, 985)], PINK)
+for wy, sgn in ((978, -1), (994, -1), (978, 1), (994, 1)):
+    line(139 + sgn * 36, wy, 139 + sgn * 84, wy - 7, 5, INK)
+ell(62, 970, 28, 19, INK); ell(62, 966, 23, 15, (246, 164, 86))
+ell(216, 970, 28, 19, INK); ell(216, 966, 23, 15, (246, 164, 86))
 
-# rabbit, bottom-right, amazed
-for ex, tilt in ((838, -16), (906, 16)):
-    ell(ex, 884, 27, 84, INK)
-    ell(ex, 884, 22, 79, (238, 232, 240))
-    ell(ex, 892, 11, 58, PINK)
-ell(872, 976, 78, 62, INK)
-ell(872, 972, 72, 57, (238, 232, 240))
-for ex in (842, 902):
-    circ(ex, 966, 16, INK); circ(ex, 966, 13, WHITE)
-    circ(ex - 3, 958, 8, INK); circ(ex, 954, 3, WHITE)
-ell(872, 1002, 12, 10, INK); ell(872, 1000, 9, 7, (122, 40, 48))
-poly([(863, 984), (881, 984), (872, 994)], PINK)
-ell(830, 994, 18, 11, PINK); ell(914, 994, 18, 11, PINK)
-ell(806, 1012, 24, 16, INK); ell(806, 1008, 19, 12, (238, 232, 240))
-ell(938, 1012, 24, 16, INK); ell(938, 1008, 19, 12, (238, 232, 240))
+# rabbit, bottom-right
+for ex in (838, 914):
+    ell(ex, 890, 30, 82, INK)
+    ell(ex, 890, 25, 77, (240, 234, 242))
+    ell(ex, 898, 12, 56, PINK)
+ell(876, 970, 84, 66, INK)
+ell(876, 966, 78, 61, (240, 234, 242))
+for ex in (844, 908):
+    circ(ex, 958, 17, INK); circ(ex, 958, 14, WHITE)
+    circ(ex - 4, 950, 9, INK); circ(ex - 1, 946, 3.5, WHITE)
+ell(876, 994, 13, 11, INK); ell(876, 992, 10, 8, (120, 38, 48))
+poly([(866, 976), (886, 976), (876, 987)], PINK)
+ell(832, 986, 19, 12, PINK); ell(920, 986, 19, 12, PINK)
+ell(800, 972, 26, 17, INK); ell(800, 968, 21, 13, (240, 234, 242))
+ell(952, 972, 26, 17, INK); ell(952, 968, 21, 13, (240, 234, 242))
+
+# (no vignette: it swallowed the corners and customers)
+
 
 # ================= downsample + PNG =================
 def downsample():
